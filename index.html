@@ -239,7 +239,7 @@ const NGEN=['нуля','одного','двух','трёх','четырёх','п
 const NINS=['нулём','одним','двумя','тремя','четырьмя','пятью','шестью','семью','восемью','девятью','десятью'];
 const W={bone:{f:['косточка','косточки','косточек'],g:'f',a1:'косточку'},ball:{f:['мячик','мячика','мячиков'],g:'m',a1:'мячик'},
   duck:{f:['уточка','уточки','уточек'],g:'f',a1:'уточку'},cookie:{f:['печенька','печеньки','печенек'],g:'f',a1:'печеньку'},dot:{f:['точка','точки','точек'],g:'f',a1:'точку'}};
-const cnt=(n,w)=>`${W[w].g==='f'?NUMF[n]:NUM[n]} ${plural(n,W[w].f)}`;
+const cnt=(n,w)=>`${n>10?n:(W[w].g==='f'?NUMF[n]:NUM[n])} ${plural(n,W[w].f)}`;
 const acc=(n,w)=>n===1?(W[w].g==='f'?'одну ':'один ')+W[w].a1:cnt(n,w);
 function opts3(ans,lo,hi){const s=new Set([ans]);const near=shuffle([ans-1,ans+1,ans-2,ans+2,ans+3,ans-3]).filter(v=>v>=lo&&v<=hi);for(const v of near){if(s.size>=3)break;s.add(v);}let v=lo;while(s.size<3&&v<=hi){s.add(v);v++;}return shuffle([...s]);}
 const LINE='#5A4A63';
@@ -874,7 +874,7 @@ function onItem(id){const it=IT[id];const own=S.owned.includes(id);const nmI=ITN
   if(S.bones>=it.p){S.bones-=it.p;S.owned.push(id);if(!isOn(id))toggle(id);save();chime();confetti();renderShop();
     const sc=document.querySelector('.scene svg');if(sc)sc.classList.add('hop');
     speak(`${cap(nmI)} стоит ${cnt(it.p,'bone')}. Ура! Теперь у ${nmg()} есть ${nmI}! Осталось ${cnt(S.bones,'bone')}.`);return;}
-  const need=it.p-S.bones;speak(`${cap(nmI)} стоит ${cnt(it.p,'bone')}. У тебя ${cnt(S.bones,'bone')}. Нужно ещё ${NUMF[need]}. Поиграем и соберём!`);
+  const need=it.p-S.bones;speak(`${cap(nmI)} стоит ${cnt(it.p,'bone')}. У тебя ${cnt(S.bones,'bone')}. Нужно ещё ${NUMF[need]||need}. Поиграем и соберём!`);
   const b=document.querySelector(`[data-item="${id}"]`);if(b){b.classList.remove('wob');void b.offsetWidth;b.classList.add('wob');}}
 
 /* ---------- для взрослых ---------- */
@@ -951,7 +951,77 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.innerHTML&&layer.querySelector('.adult')){layer.innerHTML='';}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();});
-window.__dogs={GEN,opts3,plural,cnt,acc,state:()=>S,task:()=>T,prog:()=>P,newTask,render,setState:o=>{Object.assign(S,o);save();render();},DOG_ORDER,IT_ORDER};
+/* ---------- живой голос: заранее записанные фразы (Silero), склейка чисел; если записи нет — голос браузера ----------
+   VOICE.segs(text) → предложения → куски (текст без цифр + числа словами). Ключ куска = хэш нормализованного текста,
+   файл voice/<ключ>.mp3, список имеющихся — voice/index.json. */
+const VOICE=(()=>{
+  const BASE='voice/';let IDX=null,loading=null,tok=0,AU=null,cur=null;
+  const U0=['ноль','один','два','три','четыре','пять','шесть','семь','восемь','девять','десять','одиннадцать','двенадцать','тринадцать','четырнадцать','пятнадцать','шестнадцать','семнадцать','восемнадцать','девятнадцать'];
+  const TENS=['','','двадцать','тридцать','сорок','пятьдесят','шестьдесят','семьдесят','восемьдесят','девяносто'];
+  const HUN=['','сто','двести','триста','четыреста','пятьсот','шестьсот','семьсот','восемьсот','девятьсот'];
+  function words(n,g){n=+n;if(n===0)return 'ноль';if(n>=1000&&n<10000){const t=Math.floor(n/1000),r=n%1000;const tw=t===1?'тысяча':words(t,'f')+' '+(t%10>=2&&t%10<=4&&(t%100<10||t%100>20)?'тысячи':'тысяч');return r?tw+' '+words(r,g):tw;}
+    if(n>=10000)return String(n).split('').map(d=>U0[+d]).join(' ');
+    const p=[];if(n>=100){p.push(HUN[Math.floor(n/100)]);n%=100;}if(n>=20){p.push(TENS[Math.floor(n/10)]);n%=10;}
+    if(n>0){let w=U0[n];if(n===1&&g==='f')w='одна';else if(n===1&&g==='n')w='одно';else if(n===2&&g==='f')w='две';p.push(w);}return p.join(' ');}
+  /* род по следующему слову: 1 → «рыбка» (ж.), «пёрышко» (ср.); 2 → «рыбки» (ж.) */
+  function gender(n,next){const w=(next||'').toLowerCase().replace(/[^а-яё]/g,'');const d=n%10,t=n%100;if(!w||(t>=11&&t<=19))return 'm';
+    if(d===1){if(/[ая]$/.test(w))return 'f';if(/[оеё]$/.test(w))return 'n';return 'm';}
+    if(d===2){if(/[иы]$/.test(w)&&!/^(раза|часа)$/.test(w))return 'f';if(/^(минуты|недели)$/.test(w))return 'f';return 'm';}return 'm';}
+  const UNITS=[[/кв\.\s*см/g,'квадратных сантиметров'],[/кв\.\s*дм/g,'квадратных дециметров']];
+  const UF={'р.':['рубль','рубля','рублей'],'руб.':['рубль','рубля','рублей'],'кг':['килограмм','килограмма','килограммов'],'г':['грамм','грамма','граммов'],'см':['сантиметр','сантиметра','сантиметров'],'дм':['дециметр','дециметра','дециметров'],'мм':['миллиметр','миллиметра','миллиметров'],'м':['метр','метра','метров'],'ч':['час','часа','часов'],'мин':['минута','минуты','минут'],'шт.':['штука','штуки','штук']};
+  const pl=(n,f)=>{const a=n%10,b=n%100;return a===1&&b!==11?f[0]:a>=2&&a<=4&&(b<10||b>=20)?f[1]:f[2];};
+  function clean(t){t=String(t==null?'':t).replace(/<br\s*\/?>/gi,'. ').replace(/<[^>]+>/g,' ').replace(/\{\{(\d+)\}\}/g,'$1')
+      .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
+    UNITS.forEach(([re,w])=>{t=t.replace(re,w);});
+    t=t.replace(/(\d+)\s*(р\.|руб\.|кг|г|см|дм|мм|м|ч|мин|шт\.)(?![а-яё])/gi,(m,n,u,off,str)=>`${n} ${pl(+n,UF[u.toLowerCase()])}`+(u.endsWith('.')&&/^\s+[А-ЯЁ]/.test(str.slice(off+m.length))?'.':''));
+    t=t.replace(/(\d)\s*·\s*(?=[\d?x☐(])/g,'$1 умножить на ').replace(/(\d|\))\s+:\s+(?=[\d?x(])/g,'$1 разделить на ')
+      .replace(/(\d|x|\))\s*−\s*(?=[\d?x(])/g,'$1 минус ').replace(/(\d|x|\))\s*\+\s*(?=[\d?x(])/g,'$1 плюс ').replace(/\s=\s*\?/g,' равно сколько?').replace(/\s=\s/g,' равно ')
+      .replace(/(^|\s)x(?=\s|$)/g,'$1икс').replace(/☐/g,' и ').replace(/·/g,' умножить на ').replace(/−/g,' минус ')
+      .replace(/[«»"„“”]/g,'').replace(/\s*—\s*/g,' — ').replace(/\s+/g,' ').trim();
+    return t;}
+  function h32(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h.toString(36);}
+  const keyOf=s=>h32(s.toLowerCase().replace(/[\s]+/g,' ').trim());
+  /* текст → [[кусок,…] по предложениям]; кусок {t,k} */
+  function segs(text){const t=clean(text);if(!t)return[];
+    return t.split(/(?<=[.!?…])\s+/).filter(s=>/[а-яёa-z0-9]/i.test(s)).map(s=>{const out=[];const parts=s.split(/(\d+)/);
+      for(let i=0;i<parts.length;i++){const p=parts[i];if(!p)continue;
+        if(/^\d+$/.test(p)){const nx=(parts[i+1]||'').trim().split(/\s+/)[0];const w=words(+p,gender(+p,nx));out.push({t:w,k:keyOf(w),n:1});}
+        else{const x=p.trim();if(/[а-яёa-z]/i.test(x))out.push({t:x,k:keyOf(x)});}}
+      return{s,parts:out};});}
+  function load(){if(IDX)return Promise.resolve();if(loading)return loading;
+    loading=fetch(BASE+'index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{IDX=new Set(j&&j.h?j.h:[]);}).catch(()=>{IDX=new Set();});return loading;}
+  function miss(s){try{const k='voice-miss';const a=JSON.parse(localStorage.getItem(k)||'[]');if(!a.includes(s)){a.push(s);while(a.length>300)a.shift();localStorage.setItem(k,JSON.stringify(a));}}catch(e){}}
+  let ruV=null;function fv(){try{const v=speechSynthesis.getVoices();ruV=v.find(x=>/^ru/i.test(x.lang)&&/Milena|Alena|Irina|Google|female|жен/i.test(x.name))||v.find(x=>/^ru/i.test(x.lang))||null;}catch(e){}}
+  try{if('speechSynthesis' in window){fv();speechSynthesis.addEventListener('voiceschanged',fv);}}catch(e){}
+  function tts(s,my){return new Promise(res=>{try{if(!('speechSynthesis' in window)){setTimeout(res,400+s.length*60);return;}
+      const u=new SpeechSynthesisUtterance(s);u.lang='ru-RU';if(ruV)u.voice=ruV;u.rate=.9;let fin=false;const f=()=>{if(!fin){fin=true;res();}};
+      u.onend=f;u.onerror=f;speechSynthesis.speak(u);setTimeout(f,1500+s.length*110);}catch(e){res();}});}
+  function playFile(k,my){return new Promise(res=>{if(my!==tok)return res();AU=AU||new Audio();const a=AU;let fin=false;
+      const f=()=>{if(fin)return;fin=true;a.onended=a.onerror=null;clearTimeout(tm);res();};
+      a.onended=f;a.onerror=()=>{f();};a.src=BASE+k+'.mp3';const tm=setTimeout(f,15000);
+      const p=a.play();if(p&&p.catch)p.catch(()=>f());});}
+  function prefetch(keys){keys.forEach(k=>{try{const x=new Audio();x.preload='auto';x.src=BASE+k+'.mp3';}catch(e){}});}
+  /* сказать текст; Promise — когда договорили. queue=true — не перебивать предыдущее */
+  function say(text,queue){const run=()=>{if(!queue){stop();}const my=tok;const ss=segs(text);
+      const plan=ss.map(x=>({s:x.s,ok:x.parts.length&&x.parts.every(p=>IDX.has(p.k)),keys:x.parts.map(p=>p.k)}));
+      plan.forEach(p=>{if(p.ok)prefetch(p.keys.slice(0,4));else miss(p.s);});
+      let ch=queue&&cur?cur:Promise.resolve();
+      plan.forEach(p=>{ch=ch.then(()=>{if(my!==tok)return;if(p.ok){let c=Promise.resolve();p.keys.forEach(k=>{c=c.then(()=>playFile(k,my));});return c;}return tts(p.s,my);});});
+      cur=ch;return ch;};
+    if(IDX)return run();return load().then(run);}
+  function stop(){tok++;try{if(AU){AU.pause();AU.onended&&AU.onended();}}catch(e){}try{speechSynthesis.cancel();}catch(e){}}
+  load();
+  /* iPhone/iPad: звук разрешается только по касанию — при первом касании «включаем» плеер тихим файлом */
+  const unlock=()=>{try{AU=AU||new Audio();if(!AU.src){AU.src=BASE+'_s.mp3';const p=AU.play();if(p&&p.catch)p.catch(()=>{});}}catch(e){}};
+  try{document.addEventListener('pointerdown',unlock,{once:true,capture:true});document.addEventListener('touchstart',unlock,{once:true,capture:true});}catch(e){}
+  return{say,stop,segs,clean,words,keyOf,load,has:k=>!!(IDX&&IDX.has(k))};
+})();
+
+function speak(t,queue){setSpeaking(true);
+  if(!S.voice)return new Promise(r=>setTimeout(()=>{setSpeaking(false);r();},est(String(t))));
+  return VOICE.say(t,queue).then(()=>{setSpeaking(false);});}
+function hush(){VOICE.stop();}
+window.__dogs={VOICE,ITN,PRAISE,SOFT,NUM,NUMF,NGEN,NINS,W,LV,NAMES,DOGS,IT,SAYL,LIMIT,cap,lw,GEN,opts3,plural,cnt,acc,state:()=>S,task:()=>T,prog:()=>P,newTask,render,setState:o=>{Object.assign(S,o);save();render();},DOG_ORDER,IT_ORDER};
 /* ---------- буквы: продолжение лестницы (по Жуковой «Букварь», Колесниковой «От звука к букве», Варенцовой «Обучение дошкольников грамоте») ---------- */
 Object.assign(SAYL,{Е:'е',Ё:'ё',Ю:'ю',Й:'й',Ф:'фэ',Ц:'цэ',Щ:'щэ',Ь:'мягкий знак'});
 /* весь алфавит — в порядке букваря Жуковой; новые буквы добавляются по мере звёздочек на уровне «Найди букву» */
