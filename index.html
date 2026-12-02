@@ -712,7 +712,7 @@ function nameIcon(k){const L=LINE;let s='';
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${s}</svg>`;}
 
 function starsHTML(l){const st=Math.min(GOAL,S.stars[l]||0);return `<span class="stars ${st>=GOAL?'full':''}">${[...Array(GOAL)].map((_,i)=>`<i class="${i<st?'on':''}"></i>`).join('')}</span>`;}
-const tired=()=>S.day.n>=LIMIT;
+const tired=()=>false; // 02.12: Илья снял дневной лимит — Вера играет, сколько хочет
 function renderHome(){
   const t=tired();
   app.innerHTML=`<div class="top"><div class="grow"><h1>Собачки: считаем и читаем</h1></div>${bonesPill()}${lockBtn()}</div>
@@ -734,7 +734,7 @@ function renderShop(){
 }
 
 /* ---------- игра ---------- */
-function sessDots(){return `<div class="sess" aria-label="задания сегодня">${[...Array(LIMIT)].map((_,i)=>`<i class="${i<S.day.n?'on':''}"></i>`).join('')}</div>`;}
+function sessDots(){return '';return `<div class="sess" aria-label="задания сегодня">${[...Array(LIMIT)].map((_,i)=>`<i class="${i<S.day.n?'on':''}"></i>`).join('')}</div>`;}
 function helperHTML(mood,cls){return `<div class="pup ${cls||''}" id="pup">${dogSVG(S.dog,{mood:mood||'normal',wear:S.wear},'wag')}</div>`;}
 function newTask(l){clearTimers();hush();if(tired()){go('home');sayTired();return;}S.level=l;save();T=GEN[l]();P={tries:0,bad:[],done:false,ready:false,tok:Math.random(),counted:[],inBowl:[]};screen='play';renderPlay();window.scrollTo(0,0);startTask();}
 function renderPlay(){
@@ -838,7 +838,7 @@ function success(fromEl){P.done=true;clearTimers();const first=P.tries===0;const
   const pup=document.getElementById('pup');if(pup){pup.innerHTML=dogSVG(S.dog,{mood:'happy',wear:S.wear},'wag');pup.classList.remove('hop','tilt');void pup.offsetWidth;pup.classList.add('hop');}
   chime();flyBones(gain,fromEl||pup);if(first&&Math.random()<.45)confetti();
   const sd=document.querySelectorAll('.sess i');if(sd[S.day.n-1])sd[S.day.n-1].classList.add('on');
-  const tok=P.tok;let msg=pick(PRAISE)+' '+T.ex;if(S.day.n===LIMIT-2)msg+=' Я начинаю уставать. Ещё две загадки — и отдыхать.';
+  const tok=P.tok;let msg=pick(PRAISE)+' '+T.ex;
   showDoneExtras();
   speak(msg).then(()=>{if(!P||P.tok!==tok)return;if(up){levelUp(l+1);return;}if(tired()){showTired();return;}after(500,()=>{if(P&&P.tok===tok)newTask(nextL(l));});});
   /* кнопка «дальше» на случай, если ждать не хочется */
@@ -884,7 +884,7 @@ function parents(){hush();const rows=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
   layer.innerHTML=`<div class="overlay"><div class="modal adult">
   <h2>Для взрослых</h2>
   <p>Игра для детей 5–6 лет, которые ещё не читают: все задания озвучиваются, ответы только нажатием и перетаскиванием. Счёт идёт по ступенькам методики: счёт по одному → «сколько всего» → узнавание 1–5 сразу → цифра и количество → сравнение → соседи числа → добавить и убрать → состав числа до 5.</p><p>Буквы и чтение: найди букву → первый звук в слове → слоги → первые слова. Согласные щенок называет как звук («мэ», «сэ»). Кнопка «Вперемешку» чередует задания из всех открытых уровней, и счёта, и букв.</p>
-  <p>За задание с первой попытки щенок получает 2 косточки и звёздочку уровня, со второй — 1 косточку. Ошибки ничего не отнимают, а подсказка показывает и пересчитывает вслух. Следующий уровень открывается после ${GOAL} звёздочек. После ${LIMIT} заданий в день щенок «устаёт», это около 10 минут.</p>
+  <p>За задание с первой попытки щенок получает 2 косточки и звёздочку уровня, со второй — 1 косточку. Ошибки ничего не отнимают, а подсказка показывает и пересчитывает вслух. Следующий уровень открывается после ${GOAL} звёздочек.</p>
   <p class="meta">Сегодня решено: ${S.day.n} из ${LIMIT} · всего заданий: ${S.total} · косточек: ${S.bones}. ${voiceInfo} Прогресс хранится только в этом браузере.</p>
   ${rows}
   <div class="btns"><button class="btn" data-act="moreToday">Ещё одна игра сегодня</button><button class="btn" data-act="unlockall">Открыть все уровни</button><button class="btn" data-act="voiceToggle">${S.voice?'Выключить голос':'Включить голос'}</button><button class="btn" data-act="testVoice">Проверить голос</button><button class="btn" data-act="changeDog">Сменить щенка</button><button class="btn" data-act="reset1">Начать заново</button></div>
